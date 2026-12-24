@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM lab</title>
+<style>
+  :root {
+    --main: #ffffff; --side: #f9f9f8; --border: #e5e5e3; --bubble: #f1f1ef; --field: #ffffff;
+    --text: #0d0d0d; --text-2: #5d5d5a; --muted: #8e8e8a;
+    --accent: #2a78d6; --accent-text: #ffffff; --error: #c0392b;
+    /* token probability, one hue from light (unlikely) to dark (likely) */
+    --p0: #eef4fc; --p1: #d3e3f8; --p2: #a9c9f1; --p3: #6fa3e6; --p4: #2a78d6; --p-on-dark: #ffffff;
+    --bar-b: #eb6834;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --main: #212121; --side: #171717; --border: #333331; --bubble: #2f2f2f; --field: #2a2a2a;
+      --text: #ececec; --text-2: #b4b4b0; --muted: #8e8e8a; --accent: #3987e5; --error: #e66767;
+      --p0: #1f2733; --p1: #1f3550; --p2: #244b7a; --p3: #2c62a6; --p4: #3987e5; --bar-b: #d95926;
+    }
+  }
+  :root[data-theme="dark"] {
+    --main: #212121; --side: #171717; --border: #333331; --bubble: #2f2f2f; --field: #2a2a2a;
+    --text: #ececec; --text-2: #b4b4b0; --muted: #8e8e8a; --accent: #3987e5; --error: #e66767;
+    --p0: #1f2733; --p1: #1f3550; --p2: #244b7a; --p3: #2c62a6; --p4: #3987e5; --bar-b: #d95926;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--main); color: var(--text); display: flex;
+         font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  button, select, input, textarea { font: inherit; color: var(--text); }
+
+  /* sidebar with the settings */
+  aside { width: 280px; flex-shrink: 0; background: var(--side); border-right: 1px solid var(--border);
+          padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  aside .brand { font-weight: 600; font-size: 16px; padding: 4px 6px; }
+  .newchat { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border-radius: 10px;
+             border: 1px solid var(--border); background: var(--main); cursor: pointer; text-align: left; }
+  .newchat:hover { background: var(--bubble); }
+  .group { display: flex; flex-direction: column; gap: 10px; }
+  .group h3 { margin: 4px 6px 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  aside label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); padding: 0 6px; }
+  aside label.check { flex-direction: row; align-items: center; gap: 8px; }
+  aside select, aside input[type=number] { background: var(--field); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+  .slider { display: flex; align-items: center; gap: 8px; }
+  .slider input { flex: 1; accent-color: var(--accent); }
+  .slider output { width: 32px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+  .hint { font-size: 12px; color: var(--muted); padding: 0 6px; margin: 0; }
+  .legend { display: grid; grid-template-columns: 22px 1fr; gap: 4px 8px; font-size: 12px; color: var(--text-2); padding: 0 6px; align-items: center; }
+  .legend span.sw { width: 22px; height: 12px; border-radius: 3px; }
+
+  /* conversation */
+  .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+  header .title { font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  #menuBtn { display: none; background: none; border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+  #thread { flex: 1; overflow-y: auto; }
+  .col { max-width: 780px; margin: 0 auto; padding: 0 16px; }
+  .empty { text-align: center; padding: 14vh 16px 0; }
+  .empty h1 { font-size: 26px; font-weight: 600; margin: 0 0 6px; }
+  .empty p { color: var(--text-2); margin: 0 auto 22px; max-width: 520px; }
+  .suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .suggestions button { border: 1px solid var(--border); background: var(--main); border-radius: 18px; padding: 7px 14px;
+                        cursor: pointer; color: var(--text-2); font-size: 14px; }
+  .suggestions button:hover { background: var(--bubble); color: var(--text); }
+
+  .msg { padding: 18px 0; }
+  .msg.user { display: flex; flex-direction: column; align-items: flex-end; }
+  .msg.user .bubble { background: var(--bubble); border-radius: 18px; padding: 9px 16px; max-width: 80%; white-space: pre-wrap; word-break: break-word; }
+  .msg.user .sent { font-size: 12px; color: var(--muted); margin-top: 4px; max-width: 80%; text-align: right;
+                    font-family: ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+  .replies { display: grid; gap: 18px; }
+  .replies.two { grid-template-columns: 1fr 1fr; }
+  .reply { display: flex; gap: 12px; min-width: 0; }
+  .avatar { width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
+            background: var(--accent); color: var(--accent-text); font-size: 12px; font-weight: 600; }
+  .reply:nth-child(2) .avatar { background: var(--bar-b); }
+  .reply .content { flex: 1; min-width: 0; }
+  .reply .who { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .reply .who .status { color: var(--muted); font-weight: normal; margin-left: 6px; }
+  .text { white-space: pre-wrap; word-break: break-word; line-height: 1.85; }
+  .tok { border-radius: 3px; padding: 1px 0; cursor: default; }
+  .tok:hover { outline: 2px solid var(--text); }
+  .p0 { background: var(--p0); } .p1 { background: var(--p1); } .p2 { background: var(--p2); }
+  .p3 { background: var(--p3); color: var(--p-on-dark); } .p4 { background: var(--p4); color: var(--p-on-dark); }
+  .nocolor .tok { background: none; color: inherit; }
+  .ws { opacity: .5; }
+  .caret { display: inline-block; width: 8px; height: 1em; background: var(--text); vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .actions { display: flex; gap: 4px; margin-top: 4px; }
+  .actions button { background: none; border: none; color: var(--muted); cursor: pointer; padding: 3px 8px; border-radius: 6px; font-size: 13px; }
+  .actions button:hover { background: var(--bubble); color: var(--text); }
+  .error { color: var(--error); }
+
+  .bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 4px 10px; align-items: center; font-size: 13px; }
+  .bars .lab { font-family: ui-monospace, Menlo, monospace; white-space: pre; }
+  .bars .lab.chosen { font-weight: bold; color: var(--accent); }
+  .bars .track { background: var(--bubble); border-radius: 3px; height: 12px; overflow: hidden; }
+  .bars .fill { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  .reply:nth-child(2) .bars .fill { background: var(--bar-b); }
+  .bars .val { color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 10px; }
+  .chip { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--bubble); border-radius: 4px; padding: 0 5px; white-space: pre; }
+
+  /* message box at the bottom */
+  .composer-wrap { padding: 8px 0 14px; }
+  .composer { display: flex; align-items: flex-end; gap: 8px; background: var(--field); border: 1px solid var(--border);
+              border-radius: 24px; padding: 8px 8px 8px 18px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+  .composer textarea { flex: 1; border: none; outline: none; background: transparent; resize: none; max-height: 200px;
+                       padding: 6px 0; line-height: 1.5; }
+  .composer .btn { border: none; border-radius: 18px; height: 36px; cursor: pointer; flex-shrink: 0; }
+  #nextBtn { background: var(--bubble); color: var(--text-2); padding: 0 12px; font-size: 13px; }
+  #sendBtn { width: 36px; background: var(--text); color: var(--main); font-size: 18px; line-height: 1; }
+  .composer .btn:disabled { opacity: .35; cursor: default; }
+  .footnote { text-align: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  #tip { position: fixed; z-index: 20; pointer-events: none; display: none; max-width: 320px; background: var(--main);
+         border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 13px; }
+  #tip .big { font-family: ui-monospace, Menlo, monospace; font-size: 15px; white-space: pre; }
+  #tip .bars { margin-top: 6px; }
+
+  @media (max-width: 820px) {
+    aside { position: fixed; z-index: 30; inset: 0 auto 0 0; transform: translateX(-100%); transition: transform .2s; box-shadow: 0 0 30px rgba(0,0,0,.25); }
+    body.side-open aside { transform: none; }
+    #menuBtn { display: inline-block; }
+    .replies.two { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">LLM lab</div>
+  <button class="newchat" id="newChat">＋ Nuova chat</button>
+
+  <div class="group">
+    <h3>Modello</h3>
+    <label>Modello <select id="modelA"></select></label>
+    <label>Confronta con <select id="modelB"><option value="">— nessuno —</option></select></label>
+    <label>Formato del prompt
+      <select id="format">
+        <option value="raw">Continua il testo</option>
+        <option value="yoda_q">Yoda – domanda</option>
+        <option value="yoda_t">Yoda – traduzione</option>
+      </select>
+    </label>
+    <p class="hint">Il modello non ricorda i messaggi precedenti: ogni messaggio è un prompt nuovo.</p>
+  </div>
+
+  <div class="group">
+    <h3>Generazione</h3>
+    <label>Temperatura
+      <span class="slider"><input id="temperature" type="range" min="0" max="2" step="0.1" value="0.8"><output id="tempOut">0.8</output></span>
+    </label>
+    <label>top_k <input id="top_k" type="number" min="0" step="1" value="200"></label>
+    <label>Max token <input id="max_new_tokens" type="number" min="1" max="500" step="1" value="80"></label>
+    <label>Seed <input id="seed" type="number" placeholder="casuale"></label>
+    <label class="check"><input id="stop_at_eot" type="checkbox" checked> ferma a &lt;|endoftext|&gt;</label>
+    <p class="hint">Temperatura 0 = sempre il token più probabile. top_k 0 = nessun limite. Stesso seed = stessa risposta.</p>
+  </div>
+
+  <div class="group">
+    <h3>Visualizzazione</h3>
+    <label class="check"><input id="color" type="checkbox" checked> colora i token per probabilità</label>
+    <label class="check"><input id="show_ws" type="checkbox" checked> mostra spazi e a capo</label>
+    <div class="legend">
+      <span class="sw p0"></span><span>&lt; 1%</span>
+      <span class="sw p1"></span><span>1–5%</span>
+      <span class="sw p2"></span><span>5–20%</span>
+      <span class="sw p3"></span><span>20–50%</span>
+      <span class="sw p4"></span><span>&gt; 50%</span>
+    </div>
+    <p class="hint">Passa il mouse su un token per vedere le alternative che il modello considerava.</p>
+  </div>
+</aside>
+
+<div class="chat">
+  <header>
+    <button id="menuBtn" aria-label="Impostazioni">☰</button>
+    <span class="title" id="headTitle">LLM lab</span>
+    <span class="sub" id="headSub"></span>
+  </header>
+  <div id="thread"><div class="col" id="messages"></div></div>
+  <div class="composer-wrap">
+    <div class="col">
+      <div class="composer">
+        <textarea id="input" rows="1" placeholder="Scrivi un messaggio…"></textarea>
+        <button class="btn" id="nextBtn" title="Mostra i token più probabili dopo il prompt">Prossimo token</button>
+        <button class="btn" id="sendBtn" title="Invia (Invio)">↑</button>
+      </div>
+      <div class="footnote">Invio per inviare · Shift+Invio per andare a capo · modello piccolo addestrato su storie per bambini: può inventare.</div>
+    </div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const BUCKETS = [0.01, 0.05, 0.2, 0.5];
+const bucket = p => 'p' + BUCKETS.filter(t => p >= t).length;
+const pct = p => p >= 0.01 ? (p * 100).toFixed(1) + '%' : p.toExponential(1);
+// a token written so that spaces and newlines are visible: ' time' -> '·time', '\n' -> '↵'
+const visible = s => s.replace(/ /g, '·').replace(/\n/g, '↵').replace(/\t/g, '⇥');
+const quoted = s => "'" + visible(s) + "'";
+let busy = false;
+
+const FORMATS = {
+  raw:    { build: m => m,                             placeholder: 'Scrivi l’inizio di una storia…' },
+  yoda_q: { build: m => `Question: ${m}\nYoda:`,       placeholder: 'Fai una domanda a Yoda…' },
+  yoda_t: { build: m => `English: ${m}\nYoda:`,        placeholder: 'Scrivi una frase da dire come Yoda…' },
+};
+const EXAMPLES = {
+  raw:    ['Once upon a time', 'Lily went to the park with her dog. She', 'Tom was sad because'],
+  yoda_q: ['What is the Force?', 'What is your favourite food?', 'How can I be brave?'],
+  yoda_t: ['I am going to the park today.', 'You must learn to be patient.', 'The cat is sleeping on the bed.'],
+};
+
+// --- settings ---------------------------------------------------------------------------------
+
+async function loadModels() {
+  const models = await (await fetch('/api/models')).json();
+  for (const m of models) {
+    $('modelA').add(new Option(m.name, m.name));
+    $('modelB').add(new Option(m.name, m.name));
+  }
+  const yoda = models.map(m => m.name).find(n => n.includes('yoda'));
+  if (yoda) { $('modelA').value = yoda; $('format').value = 'yoda_q'; }
+  onSettingsChange();
+}
+
+function onSettingsChange() {
+  const models = selectedModels();
+  $('headTitle').textContent = models.join(' vs ') || 'nessun modello';
+  $('headSub').textContent = $('format').selectedOptions[0].textContent;
+  $('input').placeholder = FORMATS[$('format').value].placeholder;
+  if (!$('messages').children.length || $('messages').querySelector('.empty')) showEmpty();
+}
+
+function selectedModels() {
+  const a = $('modelA').value, b = $('modelB').value;
+  return !a ? [] : (b && b !== a ? [a, b] : [a]);
+}
+
+function params(prompt) {
+  return {
+    prompt,
+    temperature: parseFloat($('temperature').value),
+    top_k: parseInt($('top_k').value || '0'),
+    max_new_tokens: parseInt($('max_new_tokens').value || '80'),
+    seed: $('seed').value === '' ? null : parseInt($('seed').value),
+    stop_at_eot: $('stop_at_eot').checked,
+  };
+}
+
+// --- messages ---------------------------------------------------------------------------------
+
+function showEmpty() {
+  const fmt = $('format').value;
+  $('messages').innerHTML = `<div class="empty"><h1></h1><p></p><div class="suggestions"></div></div>`;
+  $('messages').querySelector('h1').textContent = fmt === 'raw' ? 'Da dove comincia la storia?' : 'Chiedi a Yoda';
+  $('messages').querySelector('p').textContent =
+    'Il modello continua il testo un token alla volta. Ogni token è colorato in base a quanto il modello lo riteneva probabile.';
+  const box = $('messages').querySelector('.suggestions');
+  for (const ex of EXAMPLES[fmt]) {
+    const b = document.createElement('button');
+    b.textContent = ex;
+    b.addEventListener('click', () => { $('input').value = ex; send(); });
+    box.appendChild(b);
+  }
+}
+
+function addUserMessage(text, prompt) {
+  const empty = $('messages').querySelector('.empty');
+  if (empty) empty.remove();
+  const msg = document.createElement('div');
+  msg.className = 'msg user';
+  msg.innerHTML = '<div class="bubble"></div><div class="sent"></div>';
+  msg.querySelector('.bubble').textContent = text;
+  msg.querySelector('.sent').textContent = prompt !== text ? 'prompt inviato: ' + visible(prompt) : '';
+  $('messages').appendChild(msg);
+}
+
+function addReplies(models) {
+  const msg = document.createElement('div');
+  msg.className = 'msg';
+  msg.innerHTML = `<div class="replies${models.length === 2 ? ' two' : ''}"></div>`;
+  const panes = models.map(name => {
+    const r = document.createElement('div');
+    r.className = 'reply';
+    r.innerHTML = '<div class="avatar"></div><div class="content"><div class="who"><span></span><span class="status"></span></div><div class="body"></div></div>';
+    r.querySelector('.avatar').textContent = name.includes('yoda') ? 'Y' : name.replace(/^out-/, '').slice(0, 1).toUpperCase();
+    r.querySelector('.who span').textContent = name;
+    msg.querySelector('.replies').appendChild(r);
+    return r;
+  });
+  $('messages').appendChild(msg);
+  scrollDown();
+  return panes;
+}
+
+function scrollDown() { const t = $('thread'); t.scrollTop = t.scrollHeight; }
+
+// text with visible whitespace: spaces/newlines drawn faded, newlines still break the line
+function appendVisible(el, s) {
+  if (!$('show_ws').checked) { el.append(s); return; }
+  for (const part of s.split(/( |\n|\t)/)) {
+    if (part === '') continue;
+    if (part === ' ' || part === '\n' || part === '\t') {
+      const w = document.createElement('span');
+      w.className = 'ws';
+      w.textContent = visible(part);
+      el.appendChild(w);
+      if (part === '\n') el.append('\n');
+    } else el.append(part);
+  }
+}
+
+function setBusy(b) {
+  busy = b;
+  $('sendBtn').disabled = $('nextBtn').disabled = b;
+}
+
+// --- generation -------------------------------------------------------------------------------
+
+async function send(textArg) {
+  const text = textArg ?? $('input').value.trim();
+  const models = selectedModels();
+  if (!text || busy || !models.length) return;
+  $('input').value = ''; autoGrow();
+  const prompt = FORMATS[$('format').value].build(text);
+  addUserMessage(text, prompt);
+  const panes = addReplies(models);
+  const p = params(prompt);
+  setBusy(true);
+  // the server runs one model at a time: answer with each model in turn
+  for (let i = 0; i < models.length; i++) await generateInto(panes[i], models[i], p, text);
+  setBusy(false);
+  $('input').focus();
+}
+
+async function generateInto(pane, model, p, userText) {
+  const status = pane.querySelector('.status');
+  const body = pane.querySelector('.body');
+  body.innerHTML = '<div class="text"></div><div class="meta"></div><div class="actions"></div>';
+  const text = body.querySelector('.text');
+  if (!$('color').checked) text.classList.add('nocolor');
+  const caret = document.createElement('span'); caret.className = 'caret'; text.appendChild(caret);
+  status.textContent = 'sta scrivendo…';
+  const steps = [];
+  try {
+    const res = await fetch('/api/generate', { method: 'POST', body: JSON.stringify({ model, ...p }) });
+    if (!res.ok) throw new Error((await res.json()).error);
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+        if (!line) continue;
+        const step = JSON.parse(line);
+        if (step.done) continue;
+        steps.push(step);
+        if (step.text === '<|endoftext|>') continue; // end of the answer: not shown as text
+        const span = document.createElement('span');
+        span.className = 'tok ' + bucket(step.prob);
+        appendVisible(span, step.text);
+        span.addEventListener('mouseenter', e => showTip(e, step));
+        span.addEventListener('mousemove', moveTip);
+        span.addEventListener('mouseleave', hideTip);
+        text.insertBefore(span, caret);
+        scrollDown();
+      }
+    }
+    caret.remove();
+    const n = steps.length;
+    const meanP = steps.reduce((s, x) => s + x.prob, 0) / Math.max(n, 1);
+    const meanBits = steps.reduce((s, x) => s - Math.log2(x.prob), 0) / Math.max(n, 1);
+    const ended = steps.length && steps[steps.length - 1].text === '<|endoftext|>';
+    body.querySelector('.meta').textContent =
+      `${n} token · probabilità media ${pct(meanP)} · sorpresa media ${meanBits.toFixed(2)} bit/token` +
+      (ended ? ' · si è fermato a <|endoftext|>' : '');
+    status.textContent = '';
+    addActions(body.querySelector('.actions'), steps, userText);
+  } catch (err) {
+    caret.remove();
+    status.textContent = '';
+    const e = document.createElement('div'); e.className = 'error'; e.textContent = 'Errore: ' + err.message;
+    body.appendChild(e);
+  }
+}
+
+function addActions(box, steps, userText) {
+  const copy = document.createElement('button');
+  copy.textContent = 'Copia';
+  copy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(steps.filter(s => s.text !== '<|endoftext|>').map(s => s.text).join('')); copy.textContent = 'Copiato'; }
+    catch { copy.textContent = 'Copia non riuscita'; }
+    setTimeout(() => copy.textContent = 'Copia', 1500);
+  });
+  const again = document.createElement('button');
+  again.textContent = 'Rigenera';
+  again.addEventListener('click', () => send(userText));
+  box.append(copy, again);
+}
+
+// --- next token -------------------------------------------------------------------------------
+
+async function nextToken() {
+  const text = $('input').value.trim();
+  const models = selectedModels();
+  if (!text || busy || !models.length) return;
+  const prompt = FORMATS[$('format').value].build(text);
+  addUserMessage(text, prompt);
+  const panes = addReplies(models);
+  setBusy(true);
+  for (let i = 0; i < models.length; i++) {
+    const body = panes[i].querySelector('.body'), status = panes[i].querySelector('.status');
+    status.textContent = 'calcolo…';
+    try {
+      const res = await fetch('/api/next', { method: 'POST', body: JSON.stringify({ model: models[i], prompt, top_k: 10 }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      body.innerHTML = `<div class="meta">Il prompt in ${data.prompt_tokens.length} token:</div><div class="chips"></div>` +
+        `<div class="meta" style="margin-bottom:6px">I 10 token più probabili come seguito (entropia ${data.entropy_bits.toFixed(2)} bit):</div>` +
+        barsHTML(data.tokens);
+      const chips = body.querySelector('.chips');
+      for (const t of data.prompt_tokens) {
+        const c = document.createElement('span'); c.className = 'chip'; c.textContent = visible(t); chips.appendChild(c);
+      }
+      fillLabels(body, data.tokens);
+      status.textContent = '';
+    } catch (err) {
+      status.textContent = '';
+      const e = document.createElement('div'); e.className = 'error'; e.textContent = 'Errore: ' + err.message;
+      body.appendChild(e);
+    }
+  }
+  setBusy(false);
+  scrollDown();
+}
+
+function barsHTML(rows, chosenId = null) {
+  const max = Math.max(...rows.map(r => r.prob), 1e-9);
+  return '<div class="bars">' + rows.map(r =>
+    `<span class="lab${r.id === chosenId ? ' chosen' : ''}"></span>` +
+    `<span class="track"><span class="fill" style="width:${(100 * r.prob / max).toFixed(1)}%"></span></span>` +
+    `<span class="val">${pct(r.prob)}</span>`).join('') + '</div>';
+}
+// labels are set with textContent (never as HTML): token text comes from the model
+function fillLabels(container, rows) {
+  container.querySelectorAll('.bars .lab').forEach((el, i) => { el.textContent = quoted(rows[i].text); });
+}
+
+// --- token tooltip ----------------------------------------------------------------------------
+
+function showTip(e, step) {
+  const tip = $('tip');
+  tip.innerHTML = `<div class="big"></div>
+    <div>probabilità secondo il modello: <b>${pct(step.prob)}</b> (rank ${step.rank})</div>
+    <div>probabilità usata per scegliere: ${pct(step.sample_prob)}</div>
+    <div class="meta" style="margin-top:6px">Le alternative più probabili in quel punto:</div>` + barsHTML(step.alternatives, step.id);
+  tip.querySelector('.big').textContent = quoted(step.text) + `  (id ${step.id})`;
+  fillLabels(tip, step.alternatives);
+  tip.style.display = 'block';
+  moveTip(e);
+}
+function moveTip(e) {
+  const tip = $('tip'), pad = 14;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + tip.offsetWidth > window.innerWidth - 8) x = e.clientX - tip.offsetWidth - pad;
+  if (y + tip.offsetHeight > window.innerHeight - 8) y = e.clientY - tip.offsetHeight - pad;
+  tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+}
+function hideTip() { $('tip').style.display = 'none'; }
+
+// --- wiring -----------------------------------------------------------------------------------
+
+function autoGrow() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; }
+$('input').addEventListener('input', autoGrow);
+$('input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+$('sendBtn').addEventListener('click', () => send());
+$('nextBtn').addEventListener('click', nextToken);
+$('newChat').addEventListener('click', () => { $('messages').innerHTML = ''; showEmpty(); $('input').focus(); });
+$('temperature').addEventListener('input', () => $('tempOut').textContent = $('temperature').value);
+for (const id of ['modelA', 'modelB', 'format']) $(id).addEventListener('change', onSettingsChange);
+$('menuBtn').addEventListener('click', () => document.body.classList.toggle('side-open'));
+$('thread').addEventListener('click', () => document.body.classList.remove('side-open'));
+loadModels();
+</script>
+</body>
+</html>
