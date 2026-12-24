@@ -1,0 +1,8 @@
+datasets==5.2.0
+matplotlib==3.11.2
+numpy==2.5.5
+pytest==9.2.0
+tiktoken==0.14.0
+torch==2.16.0
+tqdm==4.70.2
+transformers==5.27.1

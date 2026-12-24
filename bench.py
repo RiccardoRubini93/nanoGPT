@@ -14,11 +14,12 @@ block_size = 1024
 bias = False
 real_data = True
 seed = 1337
-device = 'cuda' # examples: 'cpu', 'cuda', 'cuda:0', 'cuda:1', etc.
-dtype = 'bfloat16' if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else 'float16' # 'float32' or 'bfloat16' or 'float16'
-compile = True # use PyTorch 2.0 to compile the model to be faster
+device = 'cuda' if torch.cuda.is_available() else ('mps' if torch.backends.mps.is_available() else 'cpu') # auto: cuda > mps > cpu; override e.g. --device=cpu
+dtype = ('bfloat16' if torch.cuda.is_bf16_supported() else 'float16') if torch.cuda.is_available() else 'float32' # 'float32', 'bfloat16', or 'float16'; float32 on mps/cpu (no mixed precision)
+compile = torch.cuda.is_available() # use PyTorch 2.0 to compile the model to be faster (CUDA only by default)
 profile = False # use pytorch profiler, or just simple benchmarking?
 exec(open('configurator.py').read()) # overrides from command line or config file
+print(f"device={device} dtype={dtype} compile={compile}")
 # -----------------------------------------------------------------------------
 
 torch.manual_seed(seed)
@@ -28,6 +29,14 @@ torch.backends.cudnn.allow_tf32 = True # allow tf32 on cudnn
 device_type = 'cuda' if 'cuda' in device else 'cpu' # for later use in torch.autocast
 ptdtype = {'float32': torch.float32, 'bfloat16': torch.bfloat16, 'float16': torch.float16}[dtype]
 ctx = nullcontext() if device_type == 'cpu' else torch.amp.autocast(device_type=device_type, dtype=ptdtype)
+
+# wait for queued GPU work to finish before reading the clock
+# (device_type is 'cpu' on mps, so branch on the device string)
+def sync():
+    if 'cuda' in device:
+        torch.cuda.synchronize()
+    elif 'mps' in device:
+        torch.mps.synchronize()
 
 # data loading init
 if real_data:
@@ -39,7 +48,10 @@ if real_data:
         ix = torch.randint(len(data) - block_size, (batch_size,))
         x = torch.stack([torch.from_numpy((data[i:i+block_size]).astype(np.int64)) for i in ix])
         y = torch.stack([torch.from_numpy((data[i+1:i+1+block_size]).astype(np.int64)) for i in ix])
-        x, y = x.pin_memory().to(device, non_blocking=True), y.pin_memory().to(device, non_blocking=True)
+        if device_type == 'cuda':
+            x, y = x.pin_memory().to(device, non_blocking=True), y.pin_memory().to(device, non_blocking=True)
+        else:
+            x, y = x.to(device), y.to(device)
         return x, y
 else:
     # alternatively, if fixed data is desired to not care about data loading
@@ -96,7 +108,7 @@ if profile:
 else:
 
     # simple benchmarking
-    torch.cuda.synchronize()
+    sync()
     for stage, num_steps in enumerate([10, 20]): # burnin, then benchmark
         t0 = time.time()
         X, Y = get_batch('train')
@@ -109,7 +121,7 @@ else:
             optimizer.step()
             lossf = loss.item()
             print(f"{k}/{num_steps} loss: {lossf:.4f}")
-        torch.cuda.synchronize()
+        sync()
         t1 = time.time()
         dt = t1-t0
         mfu = model.estimate_mfu(batch_size * 1 * num_steps, dt)

@@ -10,3 +10,10 @@ __pycache__/
 input.txt
 env/
 venv/
+# LLM lab
+.venv/
+out*/
+experiments/outputs/
+.pytest_cache/
+data/*/*.jsonl
+.claude/scheduled_tasks.lock
