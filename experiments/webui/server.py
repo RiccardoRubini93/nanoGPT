@@ -1,6 +1,7 @@
 """
 A small local web page to try your trained models: generation with per-token probabilities,
-next-token distribution, two models side by side.
+next-token distribution, two models side by side. A second page (/data) shows the training and
+validation data of every data/<name>/ folder: statistics and the documents one by one.
 
 Only the Python standard library (http.server) on top of experiments/lm.py, no extra dependencies.
 It listens on localhost only.
@@ -18,10 +19,12 @@ import argparse
 import itertools
 import threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE)) # experiments/, for lm.py
 import lm as L
+import dataset_view as DV
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument('--models', default=None, help="comma separated checkpoint folders (default: every out-*/ with a ckpt.pt)")
@@ -37,6 +40,16 @@ MODELS = {os.path.basename(os.path.normpath(d)): d for d in MODEL_DIRS}
 
 loaded = {}               # name -> LM, loaded on first use
 lock = threading.Lock()   # one request at a time on the model (the GPU is shared)
+splits = {}               # (dataset, split) -> DatasetSplit, indexed on first use (TinyStories train: ~3s)
+data_lock = threading.Lock()
+
+
+def get_split(name, split):
+    with data_lock:
+        if (name, split) not in splits:
+            print(f"indicizzo data/{name}/{split}.bin ...")
+            splits[(name, split)] = DV.DatasetSplit(name, split)
+        return splits[(name, split)]
 
 
 def get_model(name):
@@ -66,17 +79,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_page(self, filename):
+        with open(os.path.join(HERE, filename), 'rb') as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
-        if self.path in ('/', '/index.html'):
-            with open(os.path.join(HERE, 'index.html'), 'rb') as f:
-                body = f.read()
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/html; charset=utf-8')
-            self.send_header('Content-Length', str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        elif self.path == '/api/models':
+        path = urlsplit(self.path).path # without ?query, e.g. /data?dataset=yoda -> /data
+        if path in ('/', '/index.html'):
+            self.send_page('index.html')
+        elif path in ('/data', '/data.html'):
+            self.send_page('data.html')
+        elif path == '/api/models':
             self.send_json([model_info(n) for n in MODELS])
+        elif path == '/api/datasets':
+            self.send_json(DV.list_datasets())
         else:
             self.send_json({'error': 'not found'}, 404)
 
@@ -88,6 +109,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.api_next(req)
             elif self.path == '/api/generate':
                 self.api_generate(req)
+            elif self.path == '/api/dataset/stats':
+                self.send_json(get_split(req['dataset'], req['split']).stats())
+            elif self.path == '/api/dataset/doc':
+                ds = get_split(req['dataset'], req['split'])
+                index = int(req['index']) % len(ds) if req.get('wrap') else int(req['index'])
+                self.send_json(ds.document(index))
             else:
                 self.send_json({'error': 'not found'}, 404)
         except ValueError as e: # bad input: unknown model, prompt too long, ...

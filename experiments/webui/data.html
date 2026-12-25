@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM lab · Dataset</title>
+<style>
+  :root {
+    --main: #ffffff; --side: #f9f9f8; --border: #e5e5e3; --bubble: #f1f1ef; --field: #ffffff;
+    --text: #0d0d0d; --text-2: #5d5d5a; --muted: #8e8e8a; --accent: #2a78d6; --val: #eb6834; --error: #c0392b;
+    --tokA: #e3eefb; --tokB: #f6e6d9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --main: #212121; --side: #171717; --border: #333331; --bubble: #2f2f2f; --field: #2a2a2a;
+      --text: #ececec; --text-2: #b4b4b0; --muted: #8e8e8a; --accent: #3987e5; --val: #d95926; --error: #e66767;
+      --tokA: #1f3550; --tokB: #4a3122;
+    }
+  }
+  :root[data-theme="dark"] {
+    --main: #212121; --side: #171717; --border: #333331; --bubble: #2f2f2f; --field: #2a2a2a;
+    --text: #ececec; --text-2: #b4b4b0; --muted: #8e8e8a; --accent: #3987e5; --val: #d95926; --error: #e66767;
+    --tokA: #1f3550; --tokB: #4a3122;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--main); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  button, select, input { font: inherit; color: var(--text); }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header a { color: var(--text-2); text-decoration: none; border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; }
+  header a:hover { background: var(--bubble); }
+  header .title { font-weight: 600; }
+  select, input[type=number] { background: var(--field); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px 16px 60px; }
+  .intro { color: var(--text-2); margin: 0 0 16px; max-width: 900px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .card { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; background: var(--main); min-width: 0; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 8px; }
+  .kpi .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kpi .l { font-size: 12px; color: var(--muted); }
+  .small { font-size: 13px; color: var(--text-2); margin: 4px 0; }
+  h3 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+  .hist { display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--border); }
+  .hist div { flex: 1; border-radius: 3px 3px 0 0; min-height: 1px; }
+  .hist div:hover { opacity: .7; }
+  .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 3px 10px; align-items: center; font-size: 13px; }
+  .bars .lab { font-family: ui-monospace, Menlo, monospace; white-space: pre; }
+  .bars .track { background: var(--bubble); border-radius: 3px; height: 11px; overflow: hidden; }
+  .bars .fill { display: block; height: 100%; border-radius: 3px; }
+  .bars .val { color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .loading { color: var(--muted); }
+  .error { color: var(--error); }
+
+  .browser { margin-top: 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: none; background: var(--main); padding: 5px 12px; cursor: pointer; color: var(--text-2); }
+  .seg button.on { background: var(--bubble); color: var(--text); font-weight: 600; }
+  .btn { border: 1px solid var(--border); background: var(--main); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+  .btn:hover { background: var(--bubble); }
+  .doc { white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, Menlo, monospace; font-size: 14px; line-height: 1.9;
+         background: var(--side); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-height: 80px; }
+  .doc .t { border-radius: 3px; }
+  .doc .t:nth-child(odd) { background: var(--tokA); }
+  .doc .t:nth-child(even) { background: var(--tokB); }
+  .doc .ws { opacity: .5; }
+  .doc .eot { color: var(--muted); font-style: italic; }
+  .doc .cut { border-left: 2px dashed var(--val); margin: 0 2px; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">← Chat</a>
+  <span class="title">Esplora i dataset</span>
+  <label>Dataset <select id="dataset"></select></label>
+</header>
+<main>
+  <p class="intro">Il modello si addestra su <b>training</b> e viene valutato sulla <b>validazione</b> (il nostro set di test): testi che non
+  ha mai visto durante il training. Entrambi sono una lunga sequenza di token; i documenti (storie, esempi Yoda…) sono separati da
+  <code>&lt;|endoftext|&gt;</code>. Le lunghezze sono in token.</p>
+  <div class="grid">
+    <div class="card" id="card-train"><h2><span class="dot" style="background:var(--accent)"></span>Training</h2><div class="body loading">carico…</div></div>
+    <div class="card" id="card-val"><h2><span class="dot" style="background:var(--val)"></span>Validazione (test)</h2><div class="body loading">carico…</div></div>
+  </div>
+
+  <div class="card browser">
+    <h2>Sfoglia gli esempi</h2>
+    <div class="controls">
+      <span class="seg" id="splitSeg"><button data-split="train" class="on">Training</button><button data-split="val">Validazione</button></span>
+      <button class="btn" id="prev">◀</button>
+      <label>documento n. <input id="index" type="number" min="0" value="0" style="width:110px"></label>
+      <button class="btn" id="next">▶</button>
+      <button class="btn" id="rand">Casuale</button>
+      <span class="seg" id="viewSeg"><button data-view="text" class="on">Testo</button><button data-view="tokens">Token</button></span>
+    </div>
+    <div class="small" id="docMeta"></div>
+    <div class="doc" id="doc"></div>
+    <p class="small" id="docNote"></p>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('it-IT');
+const pct = p => (p * 100).toFixed(p < 0.01 ? 2 : 1) + '%';
+const visible = s => s.replace(/ /g, '·').replace(/\n/g, '↵').replace(/\t/g, '⇥');
+const BLOCK = 256;
+let state = { dataset: null, split: 'train', view: 'text', stats: {}, doc: null };
+
+async function post(url, body) {
+  const res = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+async function loadDatasets() {
+  const list = await (await fetch('/api/datasets')).json();
+  for (const d of list) $('dataset').add(new Option(`${d.name} (${fmt(d.tokens.train)} + ${fmt(d.tokens.val)} token)`, d.name));
+  const params = new URLSearchParams(location.search);
+  const want = params.get('dataset') || (list.find(d => d.name === 'yoda') || list[0]).name;
+  $('dataset').value = want;
+  selectDataset(want);
+}
+
+async function selectDataset(name) {
+  state.dataset = name; state.stats = {};
+  history.replaceState(null, '', '?dataset=' + encodeURIComponent(name));
+  for (const split of ['train', 'val']) {
+    const body = $('card-' + split).querySelector('.body');
+    body.className = 'body loading';
+    body.textContent = split === 'train' && name === 'tinystories' ? 'indicizzo ~474 milioni di token (pochi secondi)…' : 'carico…';
+  }
+  await Promise.all(['train', 'val'].map(loadStats));
+  $('index').value = 0;
+  showDoc(0);
+}
+
+async function loadStats(split) {
+  const body = $('card-' + split).querySelector('.body');
+  try {
+    const s = await post('/api/dataset/stats', { dataset: state.dataset, split });
+    state.stats[split] = s;
+    renderStats(body, s, split === 'train' ? 'var(--accent)' : 'var(--val)');
+  } catch (err) { body.className = 'body error'; body.textContent = 'Errore: ' + err.message; }
+}
+
+function renderStats(body, s, color) {
+  body.className = 'body';
+  const L = s.length;
+  const docLabel = s.separated ? 'documenti' : `blocchi da ${s.block}`;
+  body.innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><div class="v">${fmt(s.tokens)}</div><div class="l">token</div></div>
+      <div class="kpi"><div class="v">${fmt(s.documents)}</div><div class="l">${docLabel}</div></div>
+      <div class="kpi"><div class="v">${s.separated ? Math.round(L.mean) : '—'}</div><div class="l">${s.separated ? 'token per documento (media)' : 'nessun separatore'}</div></div>
+    </div>
+    <p class="small">${s.separated
+      ? `mediana ${Math.round(L.median)} · 10% sotto ${Math.round(L.p10)} · 10% sopra ${Math.round(L.p90)} · da ${L.min} a ${fmt(L.max)} token`
+      : `Questo dataset è un unico testo continuo: lo mostro diviso in blocchi di ${s.block} token, come le finestre che vede il training.`}</p>
+    ${s.longer_than_context != null ? `<p class="small"><b>${pct(s.longer_than_context)}</b> dei documenti è più lungo del contesto del modello (${BLOCK} token): il modello non li vede mai interi.</p>` : ''}
+    <p class="small">vocabolario usato: ${fmt(s.vocab_used)} token diversi su ${fmt(s.vocab_size)} (${pct(s.vocab_used / s.vocab_size)})</p>
+    ${s.separated ? `<h3>Lunghezza dei documenti</h3><div class="hist"></div><div class="axis"><span>0</span><span>${Math.round(s.histogram.edges.at(-1))} token${s.histogram.above ? ` (+${fmt(s.histogram.above)} più lunghi)` : ''}</span></div>` : ''}
+    <h3>Token più frequenti</h3><div class="bars"></div>`;
+  if (s.separated) {
+    const hist = body.querySelector('.hist'), max = Math.max(...s.histogram.counts, 1), e = s.histogram.edges;
+    s.histogram.counts.forEach((c, i) => {
+      const bar = document.createElement('div');
+      bar.style.height = (100 * c / max) + '%';
+      bar.style.background = color;
+      bar.title = `${Math.round(e[i])}–${Math.round(e[i + 1])} token: ${fmt(c)} documenti`;
+      hist.appendChild(bar);
+    });
+  }
+  const top = s.top_tokens.slice(0, 12), maxShare = top[0]?.share || 1, bars = body.querySelector('.bars');
+  for (const t of top) {
+    const lab = document.createElement('span'); lab.className = 'lab'; lab.textContent = "'" + visible(t.text) + "'";
+    const track = document.createElement('span'); track.className = 'track';
+    const fill = document.createElement('span'); fill.className = 'fill'; fill.style.width = (100 * t.share / maxShare) + '%'; fill.style.background = color;
+    track.appendChild(fill);
+    const val = document.createElement('span'); val.className = 'val'; val.textContent = pct(t.share);
+    bars.append(lab, track, val);
+  }
+}
+
+async function showDoc(index, wrap = false) {
+  try {
+    const d = await post('/api/dataset/doc', { dataset: state.dataset, split: state.split, index, wrap });
+    state.doc = d;
+    $('index').value = d.index;
+    renderDoc();
+  } catch (err) {
+    $('doc').innerHTML = ''; $('docMeta').textContent = '';
+    $('docNote').innerHTML = `<span class="error"></span>`; $('docNote').firstChild.textContent = 'Errore: ' + err.message;
+  }
+}
+
+function renderDoc() {
+  const d = state.doc, s = state.stats[state.split], el = $('doc');
+  el.innerHTML = '';
+  const unit = s && !s.separated ? 'blocco' : 'documento';
+  $('docMeta').textContent = `${unit} ${fmt(d.index)} di ${fmt(d.documents)} · ${fmt(d.length)} token · posizione ${fmt(d.start)} nel file`;
+  d.tokens.forEach((t, i) => {
+    if (i === BLOCK && s && s.separated) { // where the model's context ends
+      const cut = document.createElement('span'); cut.className = 'cut'; cut.title = `qui finisce il contesto di ${BLOCK} token`; el.appendChild(cut);
+    }
+    if (t.text === '<|endoftext|>') {
+      const e = document.createElement('span'); e.className = 'eot'; e.textContent = '<|endoftext|>'; el.appendChild(e); return;
+    }
+    if (state.view === 'tokens') {
+      const span = document.createElement('span');
+      span.className = 't';
+      span.title = `id ${t.id} · posizione ${i}`;
+      for (const part of t.text.split(/(\n)/)) {
+        if (part === '\n') { const w = document.createElement('span'); w.className = 'ws'; w.textContent = '↵'; span.append(w, '\n'); }
+        else if (part) span.append(part.replace(/ /g, '·'));
+      }
+      el.appendChild(span);
+    } else {
+      el.append(t.text);
+    }
+  });
+  const notes = [];
+  if (d.truncated) notes.push(`Mostro solo i primi ${fmt(d.tokens.length)} token.`);
+  if (d.length > BLOCK && s && s.separated) notes.push(`La linea tratteggiata segna dove finisce il contesto di ${BLOCK} token del modello.`);
+  if (state.view === 'tokens') notes.push('Ogni colore alterno è un token; · è uno spazio, ↵ un a capo. Passa il mouse su un token per vederne l’id.');
+  $('docNote').textContent = notes.join(' ');
+}
+
+function setSeg(segId, attr, value) {
+  $(segId).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[attr] === value));
+}
+$('splitSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.split = b.dataset.split; setSeg('splitSeg', 'split', state.split); showDoc(0);
+});
+$('viewSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.view = b.dataset.view; setSeg('viewSeg', 'view', state.view); if (state.doc) renderDoc();
+});
+$('prev').addEventListener('click', () => showDoc(parseInt($('index').value || '0') - 1, true));
+$('next').addEventListener('click', () => showDoc(parseInt($('index').value || '0') + 1, true));
+$('rand').addEventListener('click', () => {
+  const n = state.stats[state.split]?.documents || 1;
+  showDoc(Math.floor(Math.random() * n));
+});
+$('index').addEventListener('change', () => showDoc(parseInt($('index').value || '0')));
+$('dataset').addEventListener('change', e => selectDataset(e.target.value));
+loadDatasets();
+</script>
+</body>
+</html>
