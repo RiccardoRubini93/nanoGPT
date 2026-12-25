@@ -68,7 +68,22 @@ Cose da sapere per leggere i risultati:
 - continuazioni di lunghezza diversa non sono confrontabili direttamente: guarda anche la media per token;
 - prompt + continuazione non possono superare 256 token (il contesto del modello): in quel caso c'è un errore chiaro.
 
-## Strumento 2: interfaccia web locale
+## Strumento 2: `experiments/attention.py` (pesi di attention)
+
+Per una frase, quali token precedenti guarda ciascuna testa di un layer. I pesi vengono ricalcolati
+con un hook sull'input dei moduli di attention, senza cambiare il forward di `model.py`.
+
+```bash
+# una testa, con i pesi scritti nelle celle (frasi brevi)
+.venv/bin/python experiments/attention.py "Lily went to the park with her dog. She" --out_dir=out-tinystories-mac --layer=0 --head=0
+# tutte le 8 teste di un layer
+.venv/bin/python experiments/attention.py "Lily went to the park with her dog. She" --out_dir=out-tinystories-mac --layer=7 --head=all
+```
+
+Stampa, per ogni token, il token che guarda di più, e salva la heatmap in `experiments/outputs/`
+(righe = token che guarda, colonne = token guardato; il triangolo in alto è vuoto perché un token non vede il futuro).
+
+## Strumento 3: interfaccia web locale
 
 ```bash
 .venv/bin/python experiments/webui/server.py      # trova da solo tutte le cartelle out-*/ con un ckpt.pt
