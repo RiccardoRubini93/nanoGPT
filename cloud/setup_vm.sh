@@ -12,7 +12,7 @@ git ls-files -z --cached --others --exclude-standard \
     | COPYFILE_DISABLE=1 tar --no-mac-metadata --null -T - -czf "$archive"
 echo "archivio del codice: $(du -h "$archive" | cut -f1)"
 
-gcloud compute scp "$archive" "$VM:LLM-lab.tar.gz" "${GC[@]}" --quiet
+gcloud compute scp "$archive" "$VM:LLM-lab.tar.gz" "${GC[@]}" "${SSH_OPTS[@]}" --quiet
 rm -f "$archive"
 
 # unpack over the existing copy (keeps .venv and data on the VM), then run the remote setup

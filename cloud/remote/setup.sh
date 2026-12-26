@@ -13,6 +13,14 @@ for i in $(seq 1 60); do
 done
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
 
+# torch.compile (Triton) builds a small C module and needs the Python headers (Python.h);
+# uv reuses the image's Python 3.12, whose -dev package is not installed by default
+echo "== header di Python per torch.compile"
+if ! dpkg -s python3.12-dev >/dev/null 2>&1; then
+    sudo apt-get update -q  # the image's package index can be stale (404 on the .deb files)
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3.12-dev
+fi
+
 # uv installs Python 3.12 independently of the Python shipped with the image
 echo "== ambiente Python"
 if ! command -v uv >/dev/null 2>&1 && [[ ! -x "$HOME/.local/bin/uv" ]]; then

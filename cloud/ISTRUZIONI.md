@@ -320,6 +320,38 @@ Per vedere la differenza, confronta con il modello prima del fine-tuning:
 
 ---
 
+## 7. Confronto di architetture (run A, B, C sulla VM)
+
+Tre training da 24.000 iterazioni che differiscono per una sola cosa alla volta, con gli stessi dati,
+lo stesso schema di learning rate e gli stessi token visti (8.192 per iterazione, 197 milioni in tutto):
+
+| Run | Config | Architettura | Parametri (nei blocchi) | Cosa misura |
+|---|---|---|---|---|
+| A | `config/arch_a_baseline.py` | 8 layer × 256, contesto 256 | 19,2 M (6,3 M) | il modello attuale, riferimento |
+| B | `config/arch_b_wide.py` | 8 layer × 384, contesto 256 | 33,6 M (14,2 M) | effetto della larghezza |
+| C | `config/arch_c_wide_ctx512.py` | 8 layer × 384, contesto 512, batch 16 | 33,7 M (14,2 M) | effetto del contesto più lungo |
+
+Sul Mac B e C richiedono circa 1,6 volte il tempo di A per iterazione; sulla L4 i tempi vanno misurati con la prova.
+
+```bash
+cloud/create_vm.sh                                           # se la VM non esiste
+cloud/setup_vm.sh                                            # codice, ambiente, dataset
+cloud/train_vm.sh test config/arch_c_wide_ctx512.py out-arch-c   # prova del run più pesante: ms/iter e memoria
+cloud/train_vm.sh queue                                      # A, B, C uno dopo l'altro, in background
+cloud/train_vm.sh status                                     # coda, ultime val loss di ogni run, uso della GPU
+cloud/fetch_results.sh out-arch-a out-arch-b out-arch-c      # sul Mac in out-arch-a-gcp, out-arch-b-gcp, out-arch-c-gcp
+cloud/delete_vm.sh
+```
+
+`queue` scrive l'avanzamento in `~/LLM-lab/queue.log` sulla VM e il log di ogni run nella sua cartella.
+Se un run si interrompe, si riprende da solo il suo checkpoint con
+`.venv/bin/python train.py config/arch_b_wide.py --out_dir=out-arch-b --init_from=resume` sulla VM.
+
+Confronto sul Mac, a run finiti: val loss finale (direttamente confrontabile, stesso tokenizer e stessi dati),
+`experiments/attention.py --stats --out_dir=out-arch-b-gcp`, testo generato, e il fine-tuning Yoda su ciascuna base.
+
+---
+
 ## Se qualcosa va storto
 
 | Problema | Soluzione |

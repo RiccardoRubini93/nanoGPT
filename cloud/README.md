@@ -12,6 +12,7 @@ Guida completa passo passo, con l'output atteso e il test di inferenza sul Mac: 
 | 3a | `cloud/train_vm.sh test` | 200 iterazioni + ripresa fino a 300: misura ms/iter | pochi minuti |
 | 3b | `cloud/train_vm.sh full` | training completo in background (24.000 iterazioni) | ~15–30 min (stima) |
 | 3c | `cloud/train_vm.sh status` | ultime righe del log, uso GPU, in corso o terminato | — |
+| — | `cloud/train_vm.sh queue` | confronto di architetture: run A, B, C uno dopo l'altro (`ISTRUZIONI.md`, sezione 7) | da misurare |
 | 4 | `cloud/fetch_results.sh` | scarica `ckpt.pt` e `train.log` in `out-tinystories-gcp/` | ~1 min |
 | 5 | `cloud/delete_vm.sh` | cancella VM e disco (chiede conferma) e verifica che non resti nulla | ~1 min |
 

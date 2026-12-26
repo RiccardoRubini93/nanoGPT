@@ -10,7 +10,7 @@ source cloud/config.sh
 if ! gcloud compute instances describe "$VM" "${GC[@]}" --format="value(status)" >/dev/null 2>&1; then
     echo "La VM $VM non esiste in $ZONE."
 else
-    [[ -f "$LOCAL_RESULTS/ckpt.pt" ]] || echo "ATTENZIONE: $LOCAL_RESULTS/ckpt.pt non c'è sul Mac (fetch_results.sh non eseguito?)"
+    ls out-*-gcp/ckpt.pt >/dev/null 2>&1 || echo "ATTENZIONE: nessun out-*-gcp/ckpt.pt sul Mac (fetch_results.sh non eseguito?)"
     confirm "Cancello la VM $VM e il suo disco: i file sulla VM andranno persi."
     gcloud compute instances delete "$VM" "${GC[@]}" --delete-disks=all --quiet
 fi
